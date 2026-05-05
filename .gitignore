@@ -1,0 +1,40 @@
+﻿# secrets
+.env
+*.key
+*.pem
+
+# temporary files
+folder_structure.txt
+folder_structure_after_clean.txt
+
+# Node.js dependencies
+node_modules/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# participant data and logs
+logs/
+transcripts/
+recordings/
+*.log
+
+# editor settings
+.vscode/
+.idea/
+
+# large model/checkpoint files
+*.pth
+*.pt
+*.ckpt
+*.bin
+*.safetensors
+.cache/
+huggingface/
+
+# OS files
+.DS_Store
+Thumbs.db

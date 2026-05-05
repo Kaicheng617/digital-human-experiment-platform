@@ -1,0 +1,17 @@
+{
+  "name": "my-digital-human",
+  "version": "1.0.0",
+  "description": "Digital human experiment platform with VRM skeleton control, DashScope response generation, Azure TTS, lip-sync, and gesture playback",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^17.3.1",
+    "express": "^4.18.2",
+    "form-data": "^4.0.5",
+    "node-fetch": "^2.7.0",
+    "microsoft-cognitiveservices-speech-sdk": "^1.35.0"
+  }
+}

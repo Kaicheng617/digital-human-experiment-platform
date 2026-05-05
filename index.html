@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Digital Human Experiment Platform</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { margin: 0; overflow: hidden; background: #ffffff; font-family: -apple-system, sans-serif; }
+canvas { display: block; width: 100%; height: 100vh; }
+#loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 18px; color: white; background: rgba(0,0,0,0.8); padding: 30px 50px; border-radius: 12px; z-index: 1000; text-align: center; }
+#chatPanel { position: absolute; top: 20px; left: 20px; width: 350px; max-height: 70vh; background: rgba(255,255,255,0.95); border-radius: 12px; padding: 20px; overflow-y: auto; z-index: 100; box-shadow: 0 8px 32px rgba(0,0,0,0.1); border: 1px solid #eee; transition: opacity 0.3s; }
+#chatPanel h4 { margin: 0 0 15px 0; color: #333; font-size: 16px; }
+.message { padding: 12px 16px; margin: 10px 0; border-radius: 12px; font-size: 14px; line-height: 1.5; word-wrap: break-word; }
+.message.user { background: linear-gradient(135deg, #667eea, #764ba2); color: white; margin-left: auto; }
+.message.ai { background: #f0f0f0; color: #333; margin-right: auto; }
+.message.system { background: #fff3e0; color: #e65100; font-size: 12px; }
+#controlPanel { position: absolute; top: 20px; right: 20px; width: 320px; background: rgba(255,255,255,0.95); border-radius: 12px; padding: 20px; z-index: 100; box-shadow: 0 8px 32px rgba(0,0,0,0.1); border: 1px solid #eee; transition: opacity 0.3s; }
+#statusIndicator { padding: 12px; border-radius: 8px; margin-bottom: 15px; text-align: center; font-weight: bold; font-size: 14px; }
+#statusIndicator.idle { background: #e8f5e9; color: #2e7d32; }
+#statusIndicator.listening { background: #fff3e0; color: #ef6c00; }
+#statusIndicator.speaking { background: #e3f2fd; color: #1565c0; }
+#statusIndicator.thinking { background: #f3e5f5; color: #6a1b9a; }
+#statusIndicator.streaming { background: #e0f7fa; color: #00838f; }
+#statusIndicator.error { background: #ffebee; color: #c62828; }
+.btn { width: 100%; padding: 14px; font-size: 15px; border: none; border-radius: 8px; cursor: pointer; margin-bottom: 10px; font-weight: bold; transition: background 0.2s; }
+.btn-danger { background: linear-gradient(135deg, #ef5350, #e53935); color: white; }
+.btn-danger:hover { background: linear-gradient(135deg, #d32f2f, #c62828); }
+.btn-danger:disabled { background: #ccc; cursor: not-allowed; }
+#speechBubble { position: absolute; display: none; background: rgba(255, 255, 255, 0.95); color: #333; padding: 12px 20px; border-radius: 20px; border-bottom-left-radius: 4px; font-size: 15px; font-weight: bold; box-shadow: 0 8px 24px rgba(0,0,0,0.15); border: 1px solid #eee; max-width: 250px; pointer-events: none; z-index: 200; transform: translate(20px, -50%); transition: opacity 0.3s ease; white-space: pre-wrap; word-break: break-word; }
+#bottomBar { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); width: 850px; background: rgba(255, 255, 255, 0.95); padding: 15px; border-radius: 16px; box-shadow: 0 8px 32px rgba(0,0,0,0.15); border: 1px solid #eee; display: flex; gap: 10px; z-index: 100; }
+#textInput { flex: 1; padding: 0 15px; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; outline: none; }
+#textInput:focus { border-color: #667eea; }
+#textInput:disabled { background: #f5f5f5; cursor: not-allowed; }
+.btn-bottom { padding: 12px 15px; font-size: 14px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; color: white; white-space: nowrap; transition: 0.3s; }
+.btn-bottom:disabled { background: #ccc !important; cursor: not-allowed; }
+.exp-panel { margin-top: 15px; border-top: 1px solid #ccc; padding-top: 15px; }
+.exp-panel h4 { margin: 0 0 10px 0; font-size: 14px; color: #333; }
+.exp-label { display: block; margin-bottom: 8px; font-size: 13px; cursor: pointer; padding: 5px; border-radius: 4px; transition: background 0.2s;}
+.exp-label:hover { background: #f0f0f0; }
+</style>
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+}
+</script>
+</head>
+<body>
+<div id="loading">Engine starting...</div>
+
+<div id="chatPanel">
+    <h4>Chat History</h4>
+    <div id="chatMessages"><div class="message system">System initializing...</div></div>
+</div>
+
+<div id="controlPanel">
+    <div id="statusIndicator" class="idle">Idle</div>
+    <button id="stopBtn" class="btn btn-danger">Stop Response</button>
+    <button id="newSubjectBtn" class="btn" style="background: #2196f3; color: white;">Create Participant Profile</button>
+    
+    <div class="exp-panel">
+        <h4>🧪 </h4>
+        <label class="exp-label"><input type="radio" name="expMode" value="1" checked> 1️⃣</label>
+        <label class="exp-label"><input type="radio" name="expMode" value="2"> 2️⃣</label>
+        <label class="exp-label"><input type="radio" name="expMode" value="3"> 3️⃣</label>
+        <label class="exp-label"><input type="radio" name="expMode" value="4"> 4️⃣</label>
+    </div>
+</div>
+
+<div id="speechBubble"></div>
+
+<div id="bottomBar">
+    <button id="modeToggleBtn" class="btn-bottom" style="background: #607d8b;">Enter Experiment Mode</button>
+    <button id="callBtn" class="btn-bottom" style="background: #4caf50;">Call Mode</button>
+    <button id="startBtn" class="btn-bottom" style="background: #ef6c00;">Start Speaking</button>
+    <input type="text" id="textInput" placeholder="Type here...">
+    <button id="sendBtn" class="btn-bottom" style="background: linear-gradient(135deg, #667eea, #764ba2);">Send</button>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const PROXY_URL = 'http://localhost:3005/api/qwen-stream';
+const TTS_URL = 'http://localhost:3005/api/tts';
+const HEALTH_URL = 'http://localhost:3005/api/health';
+const GLB_URL = 'http://localhost:3005/models/avatar.glb';
+
+let isCallMode = false, isThinking = false, isListening = false, isSpeaking = false, isAudioPlaying = false, isExperimentMode = false;
+let audioContext = null;
+
+// Playback state for queued speech segments.
+let chunkCounter = 0; 
+let playCounter = 0;  
+let audioMap = new Map(); 
+let activeFetches = 0; 
+let smartSentenceBuffer = "";
+let isFirstChunkOfResponse = true; 
+let currentEmotionState = 'neutral', currentToneState = 'general', conversationHistory = [];
+let qwenAbortController = null;
+
+function initOrResumeAudio() {
+    if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioContext.state === 'suspended') audioContext.resume();
+}
+
+// Basic chat-panel helper.
+function addMessage(type, text) {
+    const c = document.getElementById('chatMessages'); 
+    const d = document.createElement('div');
+    d.className = `message ${type}`; 
+    d.innerText = text; 
+    c.appendChild(d); 
+    c.scrollTop = c.scrollHeight;
+}
+
+document.getElementById('modeToggleBtn').addEventListener('click', () => {
+    isExperimentMode = !isExperimentMode;
+    const chatPanel = document.getElementById('chatPanel'), controlPanel = document.getElementById('controlPanel'), speechBubble = document.getElementById('speechBubble'), toggleBtn = document.getElementById('modeToggleBtn');
+    if (isExperimentMode) {
+        chatPanel.style.display = 'none'; controlPanel.style.display = 'none'; speechBubble.style.display = 'none';
+        toggleBtn.innerText = 'Return to Debug Mode'; toggleBtn.style.background = '#ff9800';
+    } else {
+        chatPanel.style.display = 'block'; controlPanel.style.display = 'block';
+        if (isSpeaking) speechBubble.style.display = 'block';
+        toggleBtn.innerText = 'Enter Experiment Mode'; toggleBtn.style.background = '#607d8b';
+    }
+});
+
+document.getElementById('newSubjectBtn').addEventListener('click', async () => {
+    try {
+        const res = await fetch('http://localhost:3005/api/init-log', { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+            alert(`Participant folder created.\nParticipant ID: ${data.pNum}\nSubsequent dialogue will be saved as text files under the backend logs directory.`);
+        }
+    } catch (e) {
+        console.error("Failed to create participant log folder", e);
+    }
+});
+
+// Initialize the Three.js scene.
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a1a1a); 
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 1.3, 2.6);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0xffffff, 1.85)); 
+const mainLight = new THREE.DirectionalLight(0xffffff, 1.0); mainLight.position.set(0, 2, 5); scene.add(mainLight);
+const controls = new OrbitControls(camera, renderer.domElement); controls.target.set(0, 1.0, 0); controls.enableDamping = true;
+
+let currentModel = null, myBones = {}, mySkinnedMeshes = [];
+
+const loader = new GLTFLoader();
+loader.load(GLB_URL, (gltf) => {
+    currentModel = gltf.scene;
+    currentModel.traverse((child) => {
+        if (child.isMesh) {
+            child.castShadow = false; child.receiveShadow = false;
+            if (child.material) { child.material.metalness = 0.0; child.material.roughness = 1.0; }
+            if (child.isSkinnedMesh && child.morphTargetDictionary) mySkinnedMeshes.push(child);
+        }
+        if (child.isBone) myBones[child.name] = child;
+    });
+    scene.add(currentModel);
+    document.getElementById('loading').style.display = 'none';
+    checkServerStatus();
+}, undefined, (err) => { document.getElementById('loading').innerText = 'Model loading failed'; });
+
+function setMorphTarget(targetNames, weight) {
+    const names = Array.isArray(targetNames) ? targetNames : [targetNames];
+    mySkinnedMeshes.forEach(mesh => {
+        if (mesh.morphTargetDictionary) {
+            names.forEach(name => { if (mesh.morphTargetDictionary[name] !== undefined) mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]] = weight; });
+        }
+    });
+}
+
+const emotionMap = { 
+    neutral: ['Fcl_ALL_Neutral'], thinking: ['Fcl_BRW_Angry', 'Fcl_EYE_Natural'], surprised: ['Fcl_BRW_Surprised', 'Fcl_EYE_Surprised'], 
+    excited: ['Fcl_BRW_Surprised', 'Fcl_EYE_Joy'], happy: ['Fcl_BRW_Joy', 'Fcl_EYE_Joy'], proud: ['Fcl_BRW_Joy', 'Fcl_EYE_Natural'], 
+    warm_smile: ['Fcl_BRW_Natural', 'Fcl_EYE_Joy'], touched: ['Fcl_BRW_Sorrow', 'Fcl_EYE_Joy'], cold_stare: ['Fcl_BRW_Angry', 'Fcl_EYE_Natural'], 
+    disgusted: ['Fcl_BRW_Angry', 'Fcl_EYE_Sorrow'], annoyed: ['Fcl_BRW_Sorrow', 'Fcl_EYE_Angry'], impatient: ['Fcl_BRW_Angry', 'Fcl_EYE_Close'], 
+    arrogant: ['Fcl_BRW_Surprised', 'Fcl_EYE_Angry'], laugh: ['Fcl_BRW_Joy', 'Fcl_EYE_Joy'], teasing: ['Fcl_BRW_Surprised', 'Fcl_EYE_Joy'], 
+    smirk: ['Fcl_BRW_Joy', 'Fcl_EYE_Natural'], dramatic_cry: ['Fcl_BRW_Sorrow', 'Fcl_EYE_Sorrow'], fake_smile: ['Fcl_BRW_Sorrow', 'Fcl_EYE_Joy'], 
+    polite_smile: ['Fcl_BRW_Natural', 'Fcl_EYE_Natural'], condescending: ['Fcl_BRW_Surprised', 'Fcl_EYE_Sorrow'], 
+    forced_joy: ['Fcl_BRW_Angry', 'Fcl_EYE_Joy'], judging: ['Fcl_BRW_Natural', 'Fcl_EYE_Angry'] 
+};
+
+function setEmotion(emotion) { Object.values(emotionMap).forEach(names => { if (names.length > 0) setMorphTarget(names, 0); }); if (emotionMap[emotion]) setMorphTarget(emotionMap[emotion], 1.0); }
+
+let audioSource = null, audioBufferGlobal = null, visemeTimeline = [], visemeStartTime = 0, lipSyncAnimationId = null, currentAIGestures = [], aiGestureStartTime = 0;
+const MOUTH_SHAPES = { 'aa': ['Fcl_MTH_A'], 'ee': ['Fcl_MTH_I'], 'ih': ['Fcl_MTH_E'], 'oh': ['Fcl_MTH_O'], 'ou': ['Fcl_MTH_U'] };
+const visemeToVRM = { 0: { shape: 'aa', weight: 0.0 }, 1: { shape: 'aa', weight: 0.6 }, 2: { shape: 'aa', weight: 0.8 }, 3: { shape: 'oh', weight: 0.7 }, 4: { shape: 'ee', weight: 0.7 }, 5: { shape: 'oh', weight: 0.5 }, 6: { shape: 'ee', weight: 0.8 }, 7: { shape: 'ou', weight: 0.8 }, 8: { shape: 'ou', weight: 0.7 }, 9: { shape: 'aa', weight: 0.7 }, 10: { shape: 'oh', weight: 0.7 }, 11: { shape: 'aa', weight: 0.7 }, 12: { shape: 'ee', weight: 0.4 }, 13: { shape: 'ee', weight: 0.5 }, 14: { shape: 'ee', weight: 0.5 }, 15: { shape: 'ee', weight: 0.4 }, 16: { shape: 'ee', weight: 0.6 }, 17: { shape: 'ee', weight: 0.5 }, 18: { shape: 'ou', weight: 0.3 }, 19: { shape: 'ee', weight: 0.4 }, 20: { shape: 'ee', weight: 0.5 }, 21: { shape: 'aa', weight: 0.0 } };
+
+function setMouthShape(shapeName, weight) { Object.values(MOUTH_SHAPES).forEach(names => setMorphTarget(names, 0)); if (MOUTH_SHAPES[shapeName]) setMorphTarget(MOUTH_SHAPES[shapeName], weight); }
+
+function updateLipSync() {
+    if (!isSpeaking) { setMouthShape('aa', 0); return; }
+    const currentTime = Date.now() - visemeStartTime; 
+    let currentViseme = null;
+    for (const viseme of visemeTimeline) { if (currentTime >= viseme.audioOffset && currentTime < viseme.audioOffset + viseme.duration) { currentViseme = viseme; break; } }
+    if (currentViseme) { const mapping = visemeToVRM[currentViseme.visemeId]; if (mapping) setMouthShape(mapping.shape, mapping.weight); }
+    lipSyncAnimationId = requestAnimationFrame(updateLipSync);
+}
+
+function returnToCalm() { setEmotion('neutral'); currentAIGestures = []; }
+
+async function decodeBase64Audio(base64Audio) {
+    if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    const binaryString = atob(base64Audio); const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) bytes[i] = binaryString.charCodeAt(i);
+    return await audioContext.decodeAudioData(bytes.buffer.slice(0));
+}
+
+function checkAndResumeMic() {
+    if (!isCallMode) return;
+    const isAiBusy = isThinking || activeFetches > 0 || audioMap.size > 0 || isSpeaking || isAudioPlaying;
+    if (!isAiBusy) {
+        document.getElementById('statusIndicator').className = 'listening'; document.getElementById('statusIndicator').innerText = 'Call mode active. Please speak.';
+        if (recognition && !isListening) { setTimeout(() => { try { recognition.start(); } catch(e) {} }, 300); }
+    }
+}
+
+function playAudioWithLipSync(audioBase64, visemes, text, emotion, gestures) {
+    return new Promise(async (resolve) => {
+        const bubble = document.getElementById('speechBubble');
+        if (audioSource) { try { audioSource.stop(); } catch(e) {} audioSource.disconnect(); audioSource = null; }
+        if (lipSyncAnimationId) { cancelAnimationFrame(lipSyncAnimationId); lipSyncAnimationId = null; }
+        try {
+            audioBufferGlobal = await decodeBase64Audio(audioBase64);
+            audioSource = audioContext.createBufferSource(); audioSource.buffer = audioBufferGlobal; audioSource.connect(audioContext.destination);
+            visemeTimeline = visemes; visemeStartTime = Date.now(); isSpeaking = true; currentAIGestures = gestures || []; aiGestureStartTime = Date.now();
+            updateLipSync();
+            document.getElementById('statusIndicator').className = 'speaking'; document.getElementById('statusIndicator').innerText = 'Speaking...';
+            if (!isExperimentMode) { bubble.innerText = text; bubble.style.display = 'block'; }
+            setEmotion(emotion || 'neutral');
+            audioSource.start(0);
+            audioSource.onended = () => { isSpeaking = false; setMouthShape('aa', 0); resolve(); };
+        } catch (error) { isSpeaking = false; bubble.style.display = 'none'; resolve(); }
+    });
+}
+
+// Fetch speech and gesture data while preserving playback order.
+async function fetchTtsAndGesture(index, text, emotion, tone) {
+    activeFetches++;
+    try {
+        const ttsResponse = await fetch(TTS_URL, { 
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, 
+            body: JSON.stringify({ text: text, voice: 'zh-CN-YunxiNeural', emotion: emotion, tone: tone }) 
+        });
+        const result = await ttsResponse.json();
+        if (result.success) { audioMap.set(index, { audio: result.audio, visemes: result.visemes, text: text, emotion: emotion, gestures: result.gestures }); }
+        else { audioMap.set(index, { error: true }); }
+    } catch (error) { audioMap.set(index, { error: true }); } 
+    finally { activeFetches--; checkAudioQueue(); }
+}
+
+function checkAudioQueue() {
+    if (isAudioPlaying) return;
+    if (audioMap.has(playCounter)) {
+        const item = audioMap.get(playCounter);
+        audioMap.delete(playCounter); playCounter++;
+        if (item.error) { checkAudioQueue(); return; }
+        isAudioPlaying = true;
+        playAudioWithLipSync(item.audio, item.visemes, item.text, item.emotion, item.gestures).then(() => { isAudioPlaying = false; checkAudioQueue(); });
+    } 
+    else if (!isThinking && activeFetches === 0 && audioMap.size === 0) {
+        document.getElementById('speechBubble').style.display = 'none'; returnToCalm(); checkAndResumeMic();
+    }
+}
+
+function pushToTtsQueue(sentence) { 
+    const myIndex = chunkCounter++;
+    fetchTtsAndGesture(myIndex, sentence, currentEmotionState, currentToneState);
+}
+
+// Split streamed text into playable speech segments.
+function processTextBuffer(buffer) {
+    // Remove control tags and update the current expression state.
+    buffer = buffer.replace(/\[action:[a-zA-Z_]+\]/g, ''); 
+    const toneMatch = buffer.match(/\[tone:([a-zA-Z\-]+)\]/); 
+    if (toneMatch) { currentToneState = toneMatch[1]; buffer = buffer.replace(toneMatch[0], ''); }
+    const emotionMatch = buffer.match(/\[emotion:([a-zA-Z0-9_]+)\]/); 
+    if (emotionMatch) { currentEmotionState = emotionMatch[1]; buffer = buffer.replace(emotionMatch[0], ''); }
+
+    // Sentence-boundary rules.
+    const allPunctRegex = /[。！？!?，,、\n]/;      // Segment delimiters.
+    const endPunctRegex = /[。！？!?]/;              // Strong sentence endings.
+    const MIN_SENTENCE_LENGTH = 5;                   // Minimum text length before playback.
+    
+    let punctIndex = buffer.search(allPunctRegex);
+    
+    while (punctIndex !== -1) {
+        // Extract the next segment with its delimiter.
+        let chunk = buffer.substring(0, punctIndex + 1);
+        buffer = buffer.substring(punctIndex + 1);
+        
+        // Merge short segments before sending them to TTS.
+        smartSentenceBuffer += chunk;
+        
+        // Measure the text length without punctuation or spaces.
+        const pureText = smartSentenceBuffer.replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, '');
+        const lastPunct = chunk.trim().slice(-1);
+        
+        // Send the segment when it is complete enough for natural playback.
+        const isEndPunct = endPunctRegex.test(lastPunct);
+        const isLongEnough = pureText.length >= MIN_SENTENCE_LENGTH;
+        
+        if ((isEndPunct || isLongEnough) && smartSentenceBuffer.trim().length > 0) {
+            pushToTtsQueue(smartSentenceBuffer.trim());
+            smartSentenceBuffer = "";  // Reset the merge buffer.
+        }
+        // Otherwise keep the segment in the buffer.
+        
+        punctIndex = buffer.search(allPunctRegex);
+    }
+    return buffer; 
+}
+
+async function processUserInput(text) {
+    isThinking = true; document.getElementById('statusIndicator').className = 'streaming'; document.getElementById('statusIndicator').innerText = 'Generating response...';
+    conversationHistory.push({ role: 'user', content: text });
+
+    fetch('http://localhost:3005/api/append-log', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: 'user', text: text })
+    });
+    
+    // Reset state for the current turn.
+    chunkCounter = 0; playCounter = 0; audioMap.clear(); activeFetches = 0; 
+    smartSentenceBuffer = ""; isFirstChunkOfResponse = true;
+    currentEmotionState = 'neutral'; currentToneState = 'general'; currentAIGestures = [];
+    
+    if (qwenAbortController) qwenAbortController.abort(); qwenAbortController = new AbortController();
+
+    try {
+        const response = await fetch(PROXY_URL, { 
+            method: 'POST', signal: qwenAbortController.signal, headers: { 'Content-Type': 'application/json' }, 
+            body: JSON.stringify({ messages: conversationHistory.slice(-15), expMode: getExpMode() }) 
+        });
+        
+        const reader = response.body.getReader(), decoder = new TextDecoder('utf-8');
+        let textBuffer = '', fullReply = '';
+        
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) { 
+                isThinking = false; 
+                // Flush any remaining text after the stream ends.
+                let finalLeftover = (smartSentenceBuffer + textBuffer).trim();
+                finalLeftover = finalLeftover.replace(/\[.*?\]/g, '').trim(); 
+                if (finalLeftover.length > 0) pushToTtsQueue(finalLeftover); 
+                smartSentenceBuffer = ""; textBuffer = "";
+                break; 
+            }
+            const chunk = decoder.decode(value, { stream: true });
+            const lines = chunk.split('\n');
+            for (const line of lines) {
+                if (line.startsWith('data:')) {
+                    const dataStr = line.replace('data:', '').trim(); 
+                    if (dataStr === '[DONE]' || !dataStr) continue;
+                    try {
+                        const data = JSON.parse(dataStr); const newText = data.output?.choices?.[0]?.message?.content || '';
+                        fullReply += newText; textBuffer += newText; textBuffer = processTextBuffer(textBuffer);
+                    } catch (e) {}
+                }
+            }
+        }
+        conversationHistory.push({ role: 'assistant', content: fullReply });
+        addMessage('ai', fullReply.replace(/\[.*?\]/g, ''));
+
+        fetch('http://localhost:3005/api/append-log', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ role: 'ai', text: fullReply })
+        });
+
+    } catch (error) { if (error.name === 'AbortError') console.log("Request aborted"); isThinking = false; returnToCalm(); }
+}
+
+// DOM event handlers.
+function forceStopAll() {
+    if (qwenAbortController) qwenAbortController.abort(); 
+    chunkCounter = 0; playCounter = 0; audioMap.clear(); activeFetches = 0;
+    if (audioSource) { try { audioSource.stop(); } catch(e) {} } 
+    isSpeaking = false; isAudioPlaying = false; isThinking = false; currentAIGestures = []; 
+    setMouthShape('aa', 0); returnToCalm();
+    document.getElementById('statusIndicator').className = 'idle'; document.getElementById('statusIndicator').innerText = 'Idle'; document.getElementById('speechBubble').style.display = 'none';
+}
+
+function getExpMode() { const modes = document.getElementsByName('expMode'); for (let i = 0; i < modes.length; i++) { if (modes[i].checked) return parseInt(modes[i].value); } return 1; }
+
+document.querySelectorAll('input[name="expMode"]').forEach(radio => {
+    radio.addEventListener('change', (e) => {
+        forceStopAll(); if (isListening && recognition) recognition.stop(); conversationHistory = [];
+        document.getElementById('chatMessages').innerHTML = `<div class="message system">Switched to experiment mode ${e.target.value}. The conversation history has been reset.</div>`;
+        
+        // Notify the backend of the active experiment mode.
+        fetch('http://localhost:3005/api/set-condition', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ expMode: e.target.value })
+        });
+    });
+});
+
+async function checkServerStatus() {
+    try {
+        const response = await fetch(HEALTH_URL);
+        if ((await response.json()).status === 'ok') {
+            document.getElementById('callBtn').disabled = false; document.getElementById('startBtn').disabled = false; document.getElementById('textInput').disabled = false; document.getElementById('sendBtn').disabled = false;
+        } else { throw new Error(); }
+    } catch { document.getElementById('statusIndicator').className = 'error'; document.getElementById('statusIndicator').innerText = 'Server offline'; }
+}
+
+let recognition = window.SpeechRecognition ? new window.SpeechRecognition() : window.webkitSpeechRecognition ? new window.webkitSpeechRecognition() : null;
+let speechTimeout = null, currentTranscript = "";
+if (recognition) {
+    recognition.continuous = true; recognition.interimResults = true; recognition.lang = 'zh-CN';
+    recognition.onstart = () => {
+        isListening = true; currentTranscript = "";
+        document.getElementById('statusIndicator').className = 'listening'; document.getElementById('statusIndicator').innerText = isCallMode ? 'Call mode active. Please speak.' : 'Listening...';
+        document.getElementById('startBtn').innerText = 'Send Speech'; document.getElementById('startBtn').style.background = '#e53935';
+    };
+    recognition.onresult = (e) => {
+        let interim = '', final = '';
+        for (let i = e.resultIndex; i < e.results.length; ++i) { if (e.results[i].isFinal) final += e.results[i][0].transcript; else interim += e.results[i][0].transcript; }
+        if (final) currentTranscript += final; const displayStr = currentTranscript + interim; document.getElementById('textInput').value = displayStr;
+        clearTimeout(speechTimeout); speechTimeout = setTimeout(() => { if (displayStr.trim() !== '') recognition.stop(); }, 2000);
+    };
+    recognition.onend = () => {
+        isListening = false; clearTimeout(speechTimeout);
+        document.getElementById('startBtn').innerText = 'Start Speaking'; document.getElementById('startBtn').style.background = '#ef6c00';
+        const text = document.getElementById('textInput').value.trim();
+
+        if (isCallMode) {
+            // Call mode sends recognized speech automatically.
+            if (text && !isThinking) { 
+                document.getElementById('textInput').value = ''; 
+                addMessage('user', text); 
+                processUserInput(text); 
+            } else if (!text) { 
+                setTimeout(checkAndResumeMic, 500); 
+            }
+        } else {
+            // Manual mode keeps recognized speech in the input box.
+            if (!isSpeaking && !isAudioPlaying && !isThinking) { 
+                document.getElementById('statusIndicator').className = 'idle'; 
+                document.getElementById('statusIndicator').innerText = 'Idle'; 
+            }
+        }
+    };
+}
+
+document.getElementById('stopBtn').addEventListener('click', () => { forceStopAll(); if (isListening && recognition) recognition.stop(); if (isCallMode) document.getElementById('callBtn').click(); });
+document.getElementById('callBtn').addEventListener('click', () => { initOrResumeAudio(); isCallMode = !isCallMode; const btn = document.getElementById('callBtn'); if (isCallMode) { btn.innerHTML = 'End Call'; btn.style.background = '#e53935'; if (recognition && !isListening && !isSpeaking && !isAudioPlaying) { try { recognition.start(); } catch(e) {} } } else { btn.innerHTML = 'Call Mode'; btn.style.background = '#4caf50'; forceStopAll(); if (recognition && isListening) recognition.stop(); } });
+document.getElementById('startBtn').addEventListener('click', () => { initOrResumeAudio(); if (recognition) { if (isListening) recognition.stop(); else recognition.start(); } });
+const textInput = document.getElementById('textInput');
+document.getElementById('sendBtn').addEventListener('click', () => { initOrResumeAudio(); const text = textInput.value.trim(); if (!text) return; textInput.value = ''; addMessage('user', text); processUserInput(text); });
+textInput.addEventListener('keypress', (e) => { 
+    if (e.key === 'Enter') { 
+        e.preventDefault(); // Prevent Enter from refreshing the page.
+        document.getElementById('sendBtn').click(); 
+    } 
+});
+
+// Bones driven by generated gesture frames.
+const allTrackedBones = [ 'jaw', 'left_collar', 'right_collar', 'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow', 'left_wrist', 'right_wrist', 'left_thumb1', 'left_thumb2', 'left_thumb3', 'left_index1', 'left_index2', 'left_index3', 'left_middle1', 'left_middle2', 'left_middle3', 'left_ring1', 'left_ring2', 'left_ring3', 'left_pinky1', 'left_pinky2', 'left_pinky3', 'right_thumb1', 'right_thumb2', 'right_thumb3', 'right_index1', 'right_index2', 'right_index3', 'right_middle1', 'right_middle2', 'right_middle3', 'right_ring1', 'right_ring2', 'right_ring3', 'right_pinky1', 'right_pinky2', 'right_pinky3' ];
+
+function animate() {
+    requestAnimationFrame(animate);
+    if (currentModel && Object.keys(myBones).length > 0) {
+        const headNode = myBones['head'] || myBones['Head']; 
+        const bubble = document.getElementById('speechBubble');
+        if (isSpeaking && bubble.style.display !== 'none' && headNode && !isExperimentMode) {
+            const vector = new THREE.Vector3(); headNode.getWorldPosition(vector); vector.y += 0.15; vector.project(camera);
+            bubble.style.left = `${(vector.x * 0.5 + 0.5) * window.innerWidth}px`; bubble.style.top = `${(vector.y * -0.5 + 0.5) * window.innerHeight}px`;
+        }
+
+        const isSessionActive = isSpeaking || activeFetches > 0 || audioMap.size > 0;
+        if (isSessionActive && currentAIGestures && currentAIGestures.length > 0) {
+            let currentAudioTime = isSpeaking ? (Date.now() - aiGestureStartTime) / 1000 : 9999;
+            let targetFrame = currentAIGestures[0];
+            for (let i = 0; i < currentAIGestures.length; i++) { if (currentAIGestures[i].time <= currentAudioTime) targetFrame = currentAIGestures[i]; else break; }
+            let slerpWeight = 0.25; if (isSpeaking && currentAudioTime < 0.3) slerpWeight = 0.02 + (0.23 * Math.pow(currentAudioTime / 0.3, 2));
+            if (targetFrame && targetFrame.bones) {
+                Object.entries(targetFrame.bones).forEach(([name, rot]) => {
+                    if (!allTrackedBones.includes(name)) return; 
+                    const node = myBones[name] || myBones[name.charAt(0).toUpperCase() + name.slice(1)];
+                    if (node) node.quaternion.slerp(new THREE.Quaternion(rot[0], rot[1], rot[2], rot[3]), slerpWeight);
+                });
+            }
+        } else {
+            const identityQuat = new THREE.Quaternion(), lArm = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -1.2)), rArm = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 1.2));
+            allTrackedBones.forEach(name => {
+                const node = myBones[name] || myBones[name.charAt(0).toUpperCase() + name.slice(1)];
+                if (node) { if (name === 'left_shoulder') node.quaternion.slerp(lArm, 0.1); else if (name === 'right_shoulder') node.quaternion.slerp(rArm, 0.1); else node.quaternion.slerp(identityQuat, 0.1); }
+            });
+        }
+
+        // Keep the torso, neck, and head stable during gesture playback.
+        ['pelvis', 'spine1', 'spine2', 'spine3', 'neck', 'head'].forEach(name => {
+            const node = myBones[name] || myBones[name.charAt(0).toUpperCase() + name.slice(1)];
+            if (node) node.quaternion.slerp(new THREE.Quaternion(), 0.1);
+        });
+    }
+    controls.update(); renderer.render(scene, camera);
+}
+
+let blinkWeight = 0, isBlinking = false;
+function randomBlink() {
+    if(!isBlinking) { isBlinking = true; let blinkInterval = setInterval(() => { blinkWeight += 0.2; setMorphTarget('Fcl_EYE_Close', blinkWeight); if(blinkWeight >= 1) { clearInterval(blinkInterval); let openInterval = setInterval(() => { blinkWeight -= 0.15; setMorphTarget('Fcl_EYE_Close', Math.max(0, blinkWeight)); if(blinkWeight <= 0) { clearInterval(openInterval); isBlinking = false; blinkWeight = 0; } }, 20); } }, 20); }
+    setTimeout(randomBlink, 2000 + Math.random() * 4000);
+}
+setTimeout(randomBlink, 3000);
+
+window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+animate();
+</script>
+</body>
+</html>
